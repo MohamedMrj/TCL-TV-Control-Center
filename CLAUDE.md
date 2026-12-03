@@ -33,5 +33,9 @@ Optimize a TCL 85C61B (Google TV, 2025) over ADB, fix browser-video lag, reduce 
 ## Known issues / pending
 See TASKS.md.
 
+## Dev commands
+- Snapshot: pwsh scripts/backup/snapshot.ps1 | Audit: scripts/diagnostics/audit.ps1 | Sampler: scripts/benchmarking/sample.ps1 -Label x -DurationSec 120 | Restore: scripts/recovery/restore.ps1 [-All|-Id]
+- Baseline snapshot taken 2026-12-04 (backups/state-*). Journal: data/history/changes.jsonl
+
 ## Recovery
 Not yet created (T-006). Planned: `scripts/recovery/` standalone PowerShell restore independent of the dashboard.
