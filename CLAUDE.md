@@ -28,6 +28,8 @@ Optimize a TCL 85C61B (Google TV, 2025) over ADB, fix browser-video lag, reduce 
 - Connected: 192.168.1.209:5555, serial 4C04902905D086000, config in config/device.local.json (gitignored)
 - Reports model "Smart TV Pro"; 85C61B unconfirmed. Android 12, Realtek rtd6748, 4 cores, 32-bit userspace, ~1.7 GiB RAM, swap ~80% full -> leading lag hypothesis = memory pressure (unproven)
 - No temperatures exposed; media.codec dumpsys unavailable
+- TV is on wired Ethernet (eth0), Wi-Fi is down. AdGuard app installed but no VPN/proxy/private DNS active.
+- Browser lag reproduced 2026-12-04 in com.tcl.browser (see docs/research/05): HW decoder (OMX.realtek) in use, but video output fell to ~2.5 fps and UI to ~1.6 fps with CPU ~50% and RAM/swap calm. Cause not yet isolated (GPU/compositor vs UI thread vs page JS).
 (none yet)
 
 ## Known issues / pending
