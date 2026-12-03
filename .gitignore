@@ -1,0 +1,21 @@
+# Device-specific / sensitive data: never commit
+data/devices/*
+data/snapshots/*
+data/benchmarks/*
+data/history/*
+logs/*
+backups/*
+reports/*
+!**/.gitkeep
+config/*.local.json
+*.key
+*.pub
+adbkey*
+# Tooling
+tools/platform-tools/
+node_modules/
+.venv/
+__pycache__/
+dist/
+.env
+tools/*.zip
