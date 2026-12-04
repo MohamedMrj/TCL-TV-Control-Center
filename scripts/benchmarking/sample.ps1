@@ -13,8 +13,8 @@ $base = "$script:Root\data\benchmarks\$Label-$stamp"
 New-Item -ItemType Directory -Force "$script:Root\data\benchmarks" | Out-Null
 $csv = "$base.csv"
 
-$probe = 'grep -E "^(MemAvailable|MemFree|SwapTotal|SwapFree):" /proc/meminfo; grep -E "^(pswpin|pswpout|pgmajfault|allocstall_normal|allocstall_movable) " /proc/vmstat; cat /proc/loadavg; echo FREQ $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq /sys/devices/system/cpu/cpu2/cpufreq/scaling_cur_freq 2>/dev/null); top -b -n 1 -m 12 2>/dev/null | sed -n "4p;7,14p"; dumpsys activity activities | grep -m1 mResumedActivity; echo THREADS; top -H -b -n 1 -m 10 2>/dev/null | sed -n "8,17p"'
-"ts,mem_avail_kb,mem_free_kb,swap_free_kb,swap_total_kb,pswpin,pswpout,pgmajfault,allocstall,load1,cpu_line,freq_little_khz,freq_big_khz,fg_activity,fg_frames,fg_janky_pct,fg_p50_ms,fg_p90_ms,fg_p99_ms,fg_missed_vsync,top_procs,top_threads" | Set-Content $csv
+$probe = 'grep -E "^(MemAvailable|MemFree|SwapTotal|SwapFree):" /proc/meminfo; grep -E "^(pswpin|pswpout|pgmajfault|allocstall_normal|allocstall_movable) " /proc/vmstat; cat /proc/loadavg; grep -E "eth0:|wlan0:" /proc/net/dev; echo FREQ $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq /sys/devices/system/cpu/cpu2/cpufreq/scaling_cur_freq 2>/dev/null); top -b -n 1 -m 12 2>/dev/null | sed -n "4p;7,14p"; dumpsys activity activities | grep -m1 mResumedActivity; echo THREADS; top -H -b -n 1 -m 10 2>/dev/null | sed -n "8,17p"'
+"ts,mem_avail_kb,mem_free_kb,swap_free_kb,swap_total_kb,pswpin,pswpout,pgmajfault,allocstall,load1,cpu_line,freq_little_khz,freq_big_khz,fg_activity,fg_frames,fg_janky_pct,fg_p50_ms,fg_p90_ms,fg_p99_ms,fg_missed_vsync,top_procs,top_threads,rx_eth0_bytes,rx_wlan0_bytes" | Set-Content $csv
 
 # Background logcat (codec init + lmkd/AM kills). Started 'now' so old log lines are not included.
 $logArgs = @('-s',$script:Cfg.address,'logcat','-T','1','-v','time','MediaCodec:V','ACodec:V','CCodec:V','OMXClient:V','OMX:V','cr_MediaCodecBridge:V','cr_MediaCodecUtil:V','chromium:I','lmkd:V','ActivityManager:W','*:S')
@@ -32,6 +32,7 @@ while ((Get-Date) -lt $end) {
     $cpu  = (($o -split "`n") | Where-Object { $_ -match '%cpu' } | Select-Object -First 1) -replace ',',';'
     $fgFull = if($o -match 'mResumedActivity: ActivityRecord\{\S+ u0 (\S+)'){ $Matches[1] } else { '' }
     $pkg = ($fgFull -split '/')[0]
+    $rxe=''; $rxw=''; if($o -match '(?m)^\s*eth0:\s*(\d+)'){ $rxe=$Matches[1] }; if($o -match '(?m)^\s*wlan0:\s*(\d+)'){ $rxw=$Matches[1] }
     $f0=''; $f2=''; if($o -match 'FREQ (\d+) (\d+)'){ $f0=$Matches[1]; $f2=$Matches[2] }
     $top  = ((($o -split "`n") | Where-Object { $_ -match '^\s*\d+\s' } | ForEach-Object { ($_ -replace '\s+',' ').Trim() }) -join ' / ') -replace ',',';'
     $fr=''; $jk=''; $p50=''; $p90=''; $p99=''; $mv=''
@@ -50,7 +51,7 @@ while ((Get-Date) -lt $end) {
         } catch { }
     }
     $stall = [int](V 'allocstall_normal') + [int](V 'allocstall_movable')
-    "$((Get-Date).ToString('o')),$(V 'MemAvailable'),$(V 'MemFree'),$(V 'SwapFree'),$(V 'SwapTotal'),$(V 'pswpin'),$(V 'pswpout'),$(V 'pgmajfault'),$stall,$load,$cpu,$f0,$f2,$fgFull,$fr,$jk,$p50,$p90,$p99,$mv,$top,$thr" | Add-Content $csv
+    "$((Get-Date).ToString('o')),$(V 'MemAvailable'),$(V 'MemFree'),$(V 'SwapFree'),$(V 'SwapTotal'),$(V 'pswpin'),$(V 'pswpout'),$(V 'pgmajfault'),$stall,$load,$cpu,$f0,$f2,$fgFull,$fr,$jk,$p50,$p90,$p99,$mv,$top,$thr,$rxe,$rxw" | Add-Content $csv
     Write-Host ("[{0:HH:mm:ss}] availRAM={1}MB swapFree={2}MB cpuFreq={3}/{4}MHz fg={5} jank={6}% p99={7}ms" -f (Get-Date), [int]((V 'MemAvailable')/1024), [int]((V 'SwapFree')/1024), [int]([double]"0$f0"/1000), [int]([double]"0$f2"/1000), $pkg, $jk, $p99)
     $wait = $IntervalSec - ((Get-Date) - $t0).TotalSeconds; if ($wait -gt 0) { Start-Sleep -Milliseconds ([int]($wait*1000)) }
 }
