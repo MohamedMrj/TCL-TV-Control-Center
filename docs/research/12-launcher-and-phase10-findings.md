@@ -39,3 +39,9 @@ Independent recovery: adbd runs regardless of the launcher, so `scripts/recovery
 - freya.cat guide (wrong order can brick): https://freya.cat/blog/post/2025-03-11
 - mustafa.net (verify HOME role before disabling): https://mustafa.net/2026/11/01/replace-google-tv-launcher-without-root/
 - FLauncher (GitLab original): https://gitlab.com/flauncher/flauncher ; GitHub clone: https://github.com/svrooij/flauncher
+
+## Launcher trial – baseline before stage 1 (2026-12-04)
+- HOME resolves to `com.google.android.apps.tv.launcherx/.home.HomeActivity` (priority 2); other HOME handlers: `com.google.android.tungsten.setupwraith/.RecoveryActivity` (priority 1, fallback) and a third (unnamed in output).
+- No accessibility services enabled (`enabled_accessibility_services` empty). Projectivy/FLauncher/Launcher Manager not installed. Play Store present.
+- User decisions: try the launcher (stages 1-2 only, nothing disabled); KEEP the Google TV screensaver (`dreamx` stays enabled).
+- Rollback for stage 2: turn off Projectivy's Home override / remove it from Accessibility settings, or `adb shell settings put secure enabled_accessibility_services ""` plus uninstall.
