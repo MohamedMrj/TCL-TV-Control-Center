@@ -44,7 +44,7 @@ Optimize a TCL Google TV over ADB (non-root): fix browser-video lag, reduce bloa
 ## Known issues / caveats
 - Sampler `top` per-process CPU is a single instantaneous snapshot (noisy; does not sum to system CPU). Load average is a constant ~25 offset (ignore).
 - gfxinfo counters are cumulative since app process start; sampler resets the foreground app's counters once.
-- Restore script not yet tested on a real change. Structured package inventory (T-005) and package analysis not done.
+- Restore script TESTED 2026-12-04 on a real change (disable+restore of com.tcl.ocean.instructions, journal marked rolled_back, TV back to 0 disabled pkgs). Structured package inventory (T-005) and package analysis not done.
 - A TV Bro/Chrome-style page reload of a localhost URL needs `?r=N` cache-buster; test server strips queries.
 
 ## Recovery
