@@ -44,3 +44,11 @@ printspooler, htmlviewer, wallpaper.livepicker, dynsystem, sharedstoragebackup, 
 
 ## Proposed procedure
 One package at a time: snapshot -> `Set-TvPackageState.ps1 -Approved` -> reboot-free check (home, settings, casting, voice, a streaming app) -> keep or `restore.ps1 -Id`.
+
+## Applied 2026-12-04 (user-approved, one at a time, journaled)
+| Change id | Package | Why |
+|---|---|---|
+| b891b3fc | com.amazon.amazonvideo.livingroom | Prime Video, not used |
+| b8ce29b6 | com.google.android.youtube.tvmusic | YouTube Music, not used |
+| 130e1c61 | com.tcl.channelplus | TCL free channels, not used |
+After each: launcher still resumed on HomeActivity, no fatal log entries, launcher/systemui/katniss/mediashell still running. Roll back with `pwsh scripts/recovery/restore.ps1 -Id <id>` (or `-All`). User still needs to check casting, voice, home screen rows.
