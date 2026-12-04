@@ -59,3 +59,5 @@ After each: launcher still on HomeActivity, no fatal log entries. Total disabled
 
 ## Private DNS applied 2026-12-04 (user-approved)
 settings global private_dns_mode=hostname, private_dns_specifier=dns.adguard-dns.com. Journal ids 12745449 (specifier), 33d87084 (mode); rollback = settings delete global <key> via restore.ps1. Verified: PrivateDns true, validated addresses 94.140.15.15/94.140.14.14, network VALIDATED, example.com reachable.
+
+Result of Private DNS on the lag: user reports the movie is still laggy with ad domains blocked (subjective; no sampler run). Page-ad-weight hypothesis weakened. Lag investigation shelved by user decision.

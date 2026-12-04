@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TCL TV Control Center</title>
+<style>
+:root{--bg:#f5f6f8;--panel:#fff;--text:#1c2330;--muted:#677084;--line:#dde1e8;--accent:#1f6feb;--ok:#1a7f37;--warn:#b35900;--bad:#c62828}
+[data-theme=dark]{--bg:#12151b;--panel:#1b2029;--text:#e6e9ef;--muted:#9aa3b5;--line:#2c3340;--accent:#5b9dff;--ok:#4cc26a;--warn:#e0a040;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,Segoe UI,sans-serif;background:var(--bg);color:var(--text);display:flex;min-height:100vh}
+nav{width:200px;background:var(--panel);border-right:1px solid var(--line);padding:16px 10px;display:flex;flex-direction:column;gap:4px}
+nav h1{font-size:15px;margin:0 6px 12px}nav button{all:unset;cursor:pointer;padding:8px 10px;border-radius:6px}
+nav button:hover,nav button:focus-visible{background:var(--bg)}nav button[aria-current=page]{background:var(--accent);color:#fff}
+main{flex:1;padding:20px;max-width:1100px}h2{margin:0 0 14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px}
+.card .k{color:var(--muted);font-size:12px}.card .v{font-size:20px;font-weight:600;word-break:break-all}.card .s{color:var(--muted);font-size:12px}
+.bar{height:6px;background:var(--line);border-radius:3px;margin-top:6px}.bar i{display:block;height:100%;border-radius:3px;background:var(--accent)}
+.pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;border:1px solid var(--line)}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.na{color:var(--muted);font-style:italic}
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:500;font-size:12px}
+input,select,button.act{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font:inherit}
+button.act{cursor:pointer}button.act:hover{border-color:var(--accent)}.tools{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+#banner{padding:8px 12px;margin-bottom:12px;border-radius:6px;border:1px solid var(--line);background:var(--panel)}
+.foot{margin-top:18px;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<nav aria-label="Main">
+  <h1>TCL TV Control Center</h1>
+  <button data-page="overview" aria-current="page">Overview</button>
+  <button data-page="packages">Packages</button>
+  <button data-page="changes">Changes</button>
+  <div style="flex:1"></div>
+  <button id="theme">Toggle dark / light</button>
+</nav>
+<main>
+  <div id="banner" role="status">Connecting…</div>
+  <section id="page"></section>
+  <div class="foot">Local only (127.0.0.1). Values come from the TV over ADB; unavailable metrics are shown as "unavailable".</div>
+</main>
+<script>
+const $ = (s,r=document)=>r.querySelector(s);
+const el=(t,props={},...kids)=>{const e=document.createElement(t);for(const[k,v]of Object.entries(props)){if(k==='class')e.className=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else e.setAttribute(k,v)}for(const c of kids)e.append(c instanceof Node?c:document.createTextNode(c??''));return e};
+async function api(path,opts){const r=await fetch(path,opts);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.statusText);return j}
+let page='overview',timer=null;
+const root=document.documentElement;root.dataset.theme=localStorage.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
+$('#theme').onclick=()=>{root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';localStorage.theme=root.dataset.theme};
+document.querySelectorAll('nav [data-page]').forEach(b=>b.onclick=()=>{page=b.dataset.page;document.querySelectorAll('nav [data-page]').forEach(x=>x.removeAttribute('aria-current'));b.setAttribute('aria-current','page');render()});
+function banner(msg,cls){const b=$('#banner');b.textContent=msg;b.className=cls||''}
+function card(k,v,s,pct){return el('div',{class:'card'},el('div',{class:'k'},k),el('div',{class:'v'},v),s?el('div',{class:'s'},s):'',pct!=null?el('div',{class:'bar'},Object.assign(el('i'),{style:`width:${Math.min(100,pct)}%`})):'')}
+const na=()=>el('span',{class:'na'},'unavailable');
+function fmtUp(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return `${d}d ${h}h ${m}m`}
+
+async function overview(){
+  const o=await api('/api/overview');const g=el('div',{class:'grid'});
+  const d=o.device;
+  g.append(card('Device',d.model||'?',`Android ${d.android} · patch ${d.patch}`),
+    card('Address',d.address,'You say: '+d.model_claimed),
+    card('Uptime',o.uptime_s!=null?fmtUp(o.uptime_s):na()),
+    card('Foreground app',o.foreground||na()),
+    card('Running processes',o.process_count??na()));
+  if(o.ram){const u=o.ram.total_mb-o.ram.available_mb;g.append(card('RAM',`${o.ram.available_mb} MB free`,`${u} / ${o.ram.total_mb} MB used`,u/o.ram.total_mb*100))}
+  if(o.swap){const u=o.swap.total_mb-o.swap.free_mb;g.append(card('Swap',`${o.swap.free_mb} MB free`,`${u} / ${o.swap.total_mb} MB used`,u/o.swap.total_mb*100))}
+  if(o.storage_data){const s=o.storage_data;g.append(card('Storage (/data)',`${(s.used_kb/1048576).toFixed(1)} GB used`,`of ${(s.total_kb/1048576).toFixed(1)} GB`,s.used_kb/s.total_kb*100))}
+  g.append(card('Temperature',na(),'not readable on this TV'),card('Private DNS',o.private_dns||'off'),card('Updated',o.time.slice(11)));
+  const sw=o.swap&&(o.swap.total_mb-o.swap.free_mb)/o.swap.total_mb>0.85;
+  const warn=el('div',{class:'foot'},sw?'Warning: swap is over 85% used.':'');
+  $('#page').replaceChildren(el('h2',{},'Overview'),g,warn);
+}
+
+async function packages(){
+  const rows=await api('/api/packages');const q=el('input',{placeholder:'Search package…','aria-label':'Search'});
+  const f=el('select',{'aria-label':'Filter'},...[['all','All'],['dis','Disabled'],['A','Protected (A)'],['U','User apps'],['B','Vendor (B)'],['G','Google/AOSP (G)'],['C','Other (C)']].map(([v,t])=>el('option',{value:v},t)));
+  const body=el('tbody');
+  const draw=()=>{const t=q.value.toLowerCase(),fl=f.value;body.replaceChildren(...rows.filter(r=>r.package.includes(t)&&(fl==='all'||(fl==='dis'?!r.enabled:r.category===fl))).map(r=>{
+    const btn=r.protected?el('span',{class:'na'},'protected'):el('button',{class:'act',onclick:()=>change(r)},r.enabled?'Disable':'Enable');
+    return el('tr',{},r.package,r.version,r.category,r.rss_mb!=null?r.rss_mb+' MB':'',el('span',{class:r.enabled?'ok':'warn'},r.enabled?'enabled':'DISABLED'),btn)}))};
+  async function change(r){const action=r.enabled?'disable':'enable';
+    const reason=prompt(`${action} ${r.package}?\nThis is journaled and reversible. Reason:`);if(!reason)return;
+    try{const x=await api(`/api/packages/${encodeURIComponent(r.package)}/state`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,reason,confirm:true})});banner(`Done (change ${x.id})`,'ok');packages()}catch(e){banner('Failed: '+e.message,'bad')}}
+  q.oninput=draw;f.onchange=draw;draw();
+  $('#page').replaceChildren(el('h2',{},`Packages (${rows.length}, ${rows.filter(r=>!r.enabled).length} disabled)`),el('div',{class:'tools'},q,f),
+    el('table',{},el('thead',{},el('tr',{},...['Package','Version','Cat','Running','State',''].map(h=>el('th',{},h)))),body));
+}
+
+async function changes(){
+  const rows=(await api('/api/changes')).reverse();
+  const body=el('tbody',{},...rows.map(c=>el('tr',{},c.ts.slice(0,16).replace('T',' '),c.type,c.target,c.original+' → '+c.new,c.reason||'',
+    c.rolled_back?el('span',{class:'na'},'rolled back'):el('button',{class:'act',onclick:async()=>{if(!confirm('Roll back '+c.target+'?'))return;try{await api(`/api/changes/${c.id}/rollback`,{method:'POST'});banner('Rolled back '+c.id,'ok');changes()}catch(e){banner('Failed: '+e.message,'bad')}}},'Roll back'))));
+  $('#page').replaceChildren(el('h2',{},'Change journal'),el('table',{},el('thead',{},el('tr',{},...['When','Type','Target','Change','Reason',''].map(h=>el('th',{},h)))),body));
+}
+
+async function render(){
+  clearInterval(timer);
+  try{const s=await api('/api/status');if(!s.connected){banner('TV not connected: '+s.error,'bad');$('#page').replaceChildren();return}banner(`Connected · serial ${s.serial} · ${s.manufacturer}`,'ok');
+    await ({overview,packages,changes})[page]();
+    if(page==='overview')timer=setInterval(()=>{if(!document.hidden)overview().catch(e=>banner(e.message,'bad'))},5000)
+  }catch(e){banner('Error: '+e.message,'bad')}
+}
+render();
+</script>
+</body>
+</html>
