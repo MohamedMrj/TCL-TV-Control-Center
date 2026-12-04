@@ -16,7 +16,7 @@ Optimize a TCL Google TV over ADB (non-root): fix browser-video lag, reduce bloa
 - Android 12 (API 31), Google TV, patch 2025-12-05, build STT2.230203.001, kernel 5.4.284, Realtek rtd6748, 4 cores (2×A55 + 2×A75), **32-bit userspace**, RAM ~1.7 GiB, swap 650 MB, /data 22 GB (4.2 GB used). CPU fixed at 1066/1200 MHz governor `performance` (vendor ceiling).
 - WebView com.google.android.webview 158.0.8127.46. Launcher: stock `com.google.android.apps.tv.launcherx`.
 - UI already rendered at 1920x1080 (wm override) on 3840x2160 panel. GPU PowerVR. Temps & /proc/swaps not readable.
-- User packages (ALL must be preserved): SmartTube, TV Bro (com.phlox.tvwebbrowser 3.1.1), SVT Play, TCL browser (com.tcl.browser 8.25 – user calls it "BrowseHere"), AdGuard (installed, inactive), Downloader, Steam Link. Disabled (user-approved, journaled, 2026-12-04): com.amazon.amazonvideo.livingroom, com.google.android.youtube.tvmusic, com.tcl.channelplus (see docs/research/11).
+- User packages (ALL must be preserved): SmartTube, TV Bro (com.phlox.tvwebbrowser 3.1.1), SVT Play, TCL browser (com.tcl.browser 8.25 – user calls it "BrowseHere"), AdGuard (installed, inactive), Downloader, Steam Link. Disabled (11, user-approved, journaled, 2026-12-04): Prime Video, YouTube Music, tcl.channelplus + tier 1 (samba, logkit, esticker, exhibit, factory.view, repairguide, ocean.instructions, google feedback) (see docs/research/11).
 - HW decoders (Realtek `OMX.realtek.video.decoder`): AVC/HEVC/VP9/AV1 etc.; vendor lists AVC 1080p = 120 fps. SW fallback `c2.android.*` exists (no AV1).
 
 ## Browser-lag investigation: state of evidence (details in docs/research)

@@ -52,3 +52,7 @@ One package at a time: snapshot -> `Set-TvPackageState.ps1 -Approved` -> reboot-
 | b8ce29b6 | com.google.android.youtube.tvmusic | YouTube Music, not used |
 | 130e1c61 | com.tcl.channelplus | TCL free channels, not used |
 After each: launcher still resumed on HomeActivity, no fatal log entries, launcher/systemui/katniss/mediashell still running. Roll back with `pwsh scripts/recovery/restore.ps1 -Id <id>` (or `-All`). User still needs to check casting, voice, home screen rows.
+
+### Tier 1 applied 2026-12-04 (user-approved, one at a time, journaled)
+tv.samba.ssm.ui 5d4d5b50 · com.tcl.logkit 70c3dfd3 · com.tcl.esticker d8ee8dd0 · com.tcl.exhibit 26948c9f · com.tcl.factory.view 5061d3b2 · com.tcl.repairguide 9c050c9e · com.tcl.ocean.instructions 9f5a7676 · com.google.android.feedback 7238a0c5.
+After each: launcher still on HomeActivity, no fatal log entries. Total disabled now: 11. Roll back with restore.ps1 -Id/-All.
