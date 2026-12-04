@@ -7,7 +7,7 @@ Optimize a TCL Google TV over ADB (non-root): fix browser-video lag, reduce bloa
 
 ## Host environment (as of 2026-12-04)
 - Windows 11 Home, PowerShell 7.7 (use `pwsh`), Git Bash; Node v26.14.0, npm 11.21.3, Git 2.56.1.
-- **Python NOT installed** (Store stub only). User chose Python+FastAPI for the backend but install method not yet agreed → ask before installing.
+- **Python 3.12.10 IS installed** at `%LOCALAPPDATA%\Programs\Python\Python312\python.exe` (not on PATH). User approved (2026-12-04): firewall changes, package disabling, launcher change, DNS changes, APK installs (protected list + journal still enforced). TV confirmed by user as TCL 85C61B (reports "Smart TV Pro").
 - ADB: project-local `tools/platform-tools` (v1.0.41/37.0.3; zip SHA256 89D10836…09D), user-approved. `tools/` and its zip are gitignored.
 - PC on Wi-Fi 192.168.1.204; Windows network profile "Public" → **inbound LAN traffic from the TV is blocked** (no firewall change made/approved). Workaround used: `adb reverse` tunnel + localhost server.
 
