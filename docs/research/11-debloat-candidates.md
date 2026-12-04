@@ -56,3 +56,6 @@ After each: launcher still resumed on HomeActivity, no fatal log entries, launch
 ### Tier 1 applied 2026-12-04 (user-approved, one at a time, journaled)
 tv.samba.ssm.ui 5d4d5b50 · com.tcl.logkit 70c3dfd3 · com.tcl.esticker d8ee8dd0 · com.tcl.exhibit 26948c9f · com.tcl.factory.view 5061d3b2 · com.tcl.repairguide 9c050c9e · com.tcl.ocean.instructions 9f5a7676 · com.google.android.feedback 7238a0c5.
 After each: launcher still on HomeActivity, no fatal log entries. Total disabled now: 11. Roll back with restore.ps1 -Id/-All.
+
+## Private DNS applied 2026-12-04 (user-approved)
+settings global private_dns_mode=hostname, private_dns_specifier=dns.adguard-dns.com. Journal ids 12745449 (specifier), 33d87084 (mode); rollback = settings delete global <key> via restore.ps1. Verified: PrivateDns true, validated addresses 94.140.15.15/94.140.14.14, network VALIDATED, example.com reachable.
