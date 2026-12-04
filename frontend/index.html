@@ -37,6 +37,7 @@ button.act{cursor:pointer}button.act:hover{border-color:var(--accent)}.tools{dis
   <button data-page="monitor">Monitor</button>
   <button data-page="packages">Packages</button>
   <button data-page="bench">Benchmarks</button>
+  <button data-page="health">Health</button>
   <button data-page="privacy">DNS &amp; Privacy</button>
   <button data-page="changes">Changes</button>
   <button data-page="connection">Connection</button>
@@ -272,6 +273,29 @@ async function bench(){
   watch();
 }
 
+/* ---------- Health report (read-only) ---------- */
+async function health(){
+  $('#page').replaceChildren(el('h2',{},'System health'),el('div',{class:'na'},'Running read-only checks (about 5 seconds)…'));
+  const r=await api('/api/health');const cls={ok:'ok',info:'na',attention:'warn'},sym={ok:'✔',info:'ℹ',attention:'⚠'};
+  const list=el('div',{class:'card'},...r.findings.map(f=>el('div',{style:'padding:5px 0;border-bottom:1px solid var(--line)'},el('span',{class:cls[f.status],style:'display:inline-block;width:1.4em'},sym[f.status]),el('b',{},f.area+': '),f.text)));
+  const s=r.storage,n=r.network,d=r.display,st=r.settings,m=r.memory;
+  const lat=x=>x&&x.avg_ms!=null?`${x.avg_ms} ms (loss ${x.loss_pct}%)`:na();
+  const cards=el('div',{class:'grid',style:'margin:12px 0'},
+    card('Storage free',s.free_gb!=null?`${s.free_gb} GB`:na(),`of ${s.total_gb} GB · ${s.free_pct}% free`,100-(s.free_pct||0)),
+    card('App caches',`${s.app_cache_mb} MB`,`apps ${s.apps_mb} MB · app data ${s.app_data_mb} MB`),
+    card('Network',n.transport||na(),'router '+(n.gateway?lat(n.gateway):'?')+' · internet '+(n.internet?lat(n.internet):'?')),
+    card('Display',d.physical||na(),`UI ${d.ui_render_size} · ${d.refresh_hz.join('/')} Hz`+(d.allm?' · ALLM':'')),
+    card('HDR formats',d.hdr.length?d.hdr.join(', '):na()),
+    card('Screensaver',st.screensaver_enabled==='1'?'on':'off',(st.screensaver||'')+' · screen off after '+(st.screen_off_timeout_min??'?')+' min'),
+    card('Animation scales',Object.values(st.animation_scales).join(' / '),'window / transition / animator'),
+    card('RAM available',`${m.ram_available_mb} MB`,`of ${m.ram_total_mb} MB · swap ${m.swap_used_mb}/${m.swap_total_mb} MB`));
+  const t1=el('table',{},el('thead',{},el('tr',{},...['Package','App MB','Data MB','Cache MB'].map(h=>el('th',{},h)))),el('tbody',{},...s.top_apps.map(a=>el('tr',{},a.package,String(a.app_mb),String(a.data_mb),String(a.cache_mb)))));
+  const t2=el('table',{},el('thead',{},el('tr',{},...['Resident app','RSS MB','Category'].map(h=>el('th',{},h)))),el('tbody',{},...m.top_resident.map(a=>el('tr',{},a.app,String(a.rss_mb),a.category))));
+  $('#page').replaceChildren(el('h2',{},'System health'),list,cards,
+    el('h3',{},'Largest apps by storage'),t1,el('h3',{style:'margin-top:16px'},'Largest apps in memory right now'),t2,
+    el('div',{class:'foot'},'Read-only report: it changes nothing. Category: A protected, U your apps, B TCL/Realtek, G Google/Android, C other. Reload the page to re-run.'));
+}
+
 async function connection(){
   const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
   const c=await api('/api/connection');
@@ -306,7 +330,7 @@ async function render(){
   try{const s=await api('/api/status');
     if(page==='connection'){banner(s.connected?`Connected · serial ${s.serial} · ${s.manufacturer}`:'TV not connected: '+s.error,s.connected?'ok':'bad');await connection();return}
     if(!s.connected){banner('TV not connected: '+s.error,'bad');$('#page').replaceChildren(el('div',{},'Open the Connection page to connect or diagnose.'));return}banner(`Connected · serial ${s.serial} · ${s.manufacturer}`,'ok');
-    await ({overview,monitor,bench,packages,privacy,changes})[page]();
+    await ({overview,monitor,bench,health,packages,privacy,changes})[page]();
     if(page==='overview')timer=setInterval(()=>{if(!document.hidden)overview().catch(e=>banner(e.message,'bad'))},5000)
   }catch(e){banner('Error: '+e.message,'bad')}
 }

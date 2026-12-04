@@ -220,3 +220,12 @@ def bench_compare(ids: str):
 @app.post("/api/bench/delete/{rid}")
 def bench_delete(rid: str):
     return guard(bench.delete, rid)
+
+
+# ---------------------------------------------------------------- health report (read-only)
+from . import health
+
+
+@app.get("/api/health")
+def health_report():
+    return guard(health.report)
