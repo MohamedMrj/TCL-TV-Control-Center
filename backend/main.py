@@ -37,6 +37,8 @@ def index():
 
 @app.get("/api/status")
 def status():
+    if tv._user_disconnected:
+        return {"connected": False, "error": "Disconnected by user - open Connection and press Connect"}
     try:
         return {"connected": True, **tv.connect()}
     except tv.TvError as e:
@@ -86,3 +88,48 @@ def monitor_poll(since: float = 0, window: int = 900, interval: int = 0):
     """Client poll. Starting/continuing sampling is tied to clients polling (see monitor.py)."""
     monitor.touch(interval or None)
     return monitor.query(since or None, max(60, min(window, 7 * 86400)))
+
+
+# ---------------------------------------------------------------- connection manager
+class AddrBody(BaseModel):
+    address: str
+
+
+class PairBody(BaseModel):
+    address: str
+    code: str
+
+
+@app.get("/api/connection")
+def connection():
+    return guard(tv.connection_state)
+
+
+@app.post("/api/connection/connect")
+def conn_connect():
+    return guard(tv.user_connect)
+
+
+@app.post("/api/connection/disconnect")
+def conn_disconnect():
+    return guard(tv.disconnect)
+
+
+@app.post("/api/connection/reconnect")
+def conn_reconnect():
+    return guard(tv.reconnect)
+
+
+@app.get("/api/connection/diagnostics")
+def conn_diag():
+    return guard(tv.diagnostics)
+
+
+@app.post("/api/connection/address")
+def conn_address(body: AddrBody):
+    return guard(tv.set_address, body.address)
+
+
+@app.post("/api/connection/pair")
+def conn_pair(body: PairBody):
+    return guard(tv.pair, body.address, body.code)

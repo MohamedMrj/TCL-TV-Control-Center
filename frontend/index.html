@@ -37,6 +37,7 @@ button.act{cursor:pointer}button.act:hover{border-color:var(--accent)}.tools{dis
   <button data-page="monitor">Monitor</button>
   <button data-page="packages">Packages</button>
   <button data-page="changes">Changes</button>
+  <button data-page="connection">Connection</button>
   <div style="flex:1"></div>
   <button id="theme">Toggle dark / light</button>
 </nav>
@@ -155,9 +156,40 @@ async function changes(){
   $('#page').replaceChildren(el('h2',{},'Change journal'),el('table',{},el('thead',{},el('tr',{},...['When','Type','Target','Change','Reason',''].map(h=>el('th',{},h)))),body));
 }
 
+async function connection(){
+  const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
+  const c=await api('/api/connection');
+  const cards=el('div',{class:'grid'},
+    card('Saved address',c.address,'identity-checked before every use'),
+    card('ADB state',c.adb_state,c.user_disconnected?'disconnected by you':(c.verified?'identity verified':'not verified yet')),
+    card('Pinned device',c.pinned.manufacturer,'serial '+c.pinned.serial),
+    card('Model',c.pinned.model_reported||'?','you say: '+(c.pinned.model_claimed||'?')),
+    card('ADB tool',c.adb.available?'available':'MISSING',c.adb.version||''));
+  const out=el('div',{class:'card',style:'margin-top:12px;display:none'});
+  const show=(title,nodes)=>{out.style.display='block';out.replaceChildren(el('h3',{style:'margin:0 0 6px'},title),...nodes)};
+  const run=(label,fn)=>el('button',{class:'act',onclick:async ev=>{const b=ev.target;b.disabled=true;try{await fn();}catch(e){banner('Failed: '+e.message,'bad');show('Error',[el('div',{class:'bad'},e.message)])}finally{b.disabled=false}}},label);
+  const tools=el('div',{class:'tools'},
+    run('Connect',async()=>{const r=await post('/api/connection/connect');banner('Connected · '+r.serial,'ok');connection()}),
+    run('Disconnect',async()=>{if(!confirm('Disconnect from the TV? Monitoring and package views stop until you press Connect.'))return;await post('/api/connection/disconnect');banner('Disconnected by you','warn');connection()}),
+    run('Reconnect',async()=>{const r=await post('/api/connection/reconnect');banner('Reconnected · '+r.serial,'ok');connection()}),
+    run('Run diagnostics',async()=>{const d=await api('/api/connection/diagnostics');
+      show('Diagnostics',d.map(s=>el('div',{},el('span',{class:s.ok?'ok':'bad'},s.ok?'✔ ':'✘ '),el('b',{},s.name),' — '+s.detail,s.hint?el('div',{class:'s'},'→ '+s.hint):'')))}));
+  const addr=el('input',{value:c.address,'aria-label':'TV address',size:'22'});
+  const addrForm=el('div',{class:'card',style:'margin-top:12px'},el('h3',{style:'margin:0 0 6px'},'Change address (IP management)'),
+    el('div',{class:'s'},'Saved only if the device at the new address is the same TCL TV (serial + manufacturer checked). Private LAN addresses only.'),
+    el('div',{class:'tools',style:'margin-top:8px'},addr,run('Verify & save',async()=>{const r=await post('/api/connection/address',{address:addr.value});banner(`Address saved: ${r.address} (identity verified)`,'ok');connection()})));
+  const pa=el('input',{placeholder:'192.168.1.209:37000','aria-label':'Pairing address',size:'22'}),pc=el('input',{placeholder:'6-digit code','aria-label':'Pairing code',size:'10',maxlength:'6',inputmode:'numeric',autocomplete:'off'});
+  const pairForm=el('div',{class:'card',style:'margin-top:12px'},el('h3',{style:'margin:0 0 6px'},'Pair (Wireless debugging, Android 11+)'),
+    el('div',{class:'s'},'On the TV: Developer options → Wireless debugging → Pair device with pairing code. Enter the shown IP:port and code. Not needed if the TV is already authorized.'),
+    el('div',{class:'tools',style:'margin-top:8px'},pa,pc,run('Pair',async()=>{const r=await post('/api/connection/pair',{address:pa.value,code:pc.value});pc.value='';banner(r.paired?'Paired':'Pairing did not succeed',r.paired?'ok':'bad');show('Pairing result',[el('div',{},r.output)])})));
+  $('#page').replaceChildren(el('h2',{},'Connection'),cards,tools,out,addrForm,pairForm);
+}
+
 async function render(){
   clearInterval(timer);
-  try{const s=await api('/api/status');if(!s.connected){banner('TV not connected: '+s.error,'bad');$('#page').replaceChildren();return}banner(`Connected · serial ${s.serial} · ${s.manufacturer}`,'ok');
+  try{const s=await api('/api/status');
+    if(page==='connection'){banner(s.connected?`Connected · serial ${s.serial} · ${s.manufacturer}`:'TV not connected: '+s.error,s.connected?'ok':'bad');await connection();return}
+    if(!s.connected){banner('TV not connected: '+s.error,'bad');$('#page').replaceChildren(el('div',{},'Open the Connection page to connect or diagnose.'));return}banner(`Connected · serial ${s.serial} · ${s.manufacturer}`,'ok');
     await ({overview,monitor,packages,changes})[page]();
     if(page==='overview')timer=setInterval(()=>{if(!document.hidden)overview().catch(e=>banner(e.message,'bad'))},5000)
   }catch(e){banner('Error: '+e.message,'bad')}
