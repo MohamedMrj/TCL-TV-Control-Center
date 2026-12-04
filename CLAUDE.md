@@ -1,43 +1,51 @@
-# CLAUDE.md — TCL TV Control Center (handoff)
+# CLAUDE.md — TCL TV Control Center (project handoff)
 
-Source of truth for requirements: [master_prompt.md](master_prompt.md). Task tracker: [TASKS.md](TASKS.md).
+Requirements source of truth: [master_prompt.md](master_prompt.md). Task tracker: [TASKS.md](TASKS.md). **Session handoff / how to resume: [HANDOFF.md](HANDOFF.md).** Research notes: [docs/research/](docs/research/) (01–09).
 
 ## Goal
-Optimize a TCL 85C61B (Google TV, 2025) over ADB, fix browser-video lag, reduce ads/bloat, and build a local PC management app. Non-root, no bootloader/firmware changes.
+Optimize a TCL Google TV over ADB (non-root): fix browser-video lag, reduce bloat/ads, build a local PC management app. No root/bootloader/firmware/factory reset.
 
-## Host environment (discovered 2026-12-03)
-- Windows 11 Home, PowerShell 7.7, Git Bash available
-- Node v26.14.0, npm 11.21.3, Git 2.56.1
-- Python: NOT installed (only MS Store stub) → default backend plan is Node-based unless user approves Python
-- ADB: installed project-local at tools/platform-tools (v1.0.41 / 37.0.3), user-approved 2026-12-03; zip SHA256 89D10836...09D
-- PC Wi-Fi: 192.168.1.204, gateway 192.168.1.1
+## Host environment (as of 2026-12-04)
+- Windows 11 Home, PowerShell 7.7 (use `pwsh`), Git Bash; Node v26.14.0, npm 11.21.3, Git 2.56.1.
+- **Python NOT installed** (Store stub only). User chose Python+FastAPI for the backend but install method not yet agreed → ask before installing.
+- ADB: project-local `tools/platform-tools` (v1.0.41/37.0.3; zip SHA256 89D10836…09D), user-approved. `tools/` and its zip are gitignored.
+- PC on Wi-Fi 192.168.1.204; Windows network profile "Public" → **inbound LAN traffic from the TV is blocked** (no firewall change made/approved). Workaround used: `adb reverse` tunnel + localhost server.
 
-## Current state
-- Phase 0 scaffold done, local git initialized (no remote).
-- ADB connected and verified (T-003, T-004 done). Initial read-only audit captured (T-005 partial: raw dumps done, structured inventory + report pending).
-- User away from PC and said "do whatever you want"; policy in master_prompt.md still applies: no disabling system packages, launcher swap, or PC installs without explicit approval. Python install method still unconfirmed.
+## Device (verified by queries)
+- IP 192.168.1.209:5555 (wired **Ethernet**, Wi-Fi down), serial 4C04902905D086000, manufacturer TCL, reports model **"Smart TV Pro"** (product G10_4K_GB). User says "85C61B" – **unconfirmed**. Config in `config/device.local.json` (gitignored).
+- Android 12 (API 31), Google TV, patch 2025-12-05, build STT2.230203.001, kernel 5.4.284, Realtek rtd6748, 4 cores (2×A55 + 2×A75), **32-bit userspace**, RAM ~1.7 GiB, swap 650 MB, /data 22 GB (4.2 GB used). CPU fixed at 1066/1200 MHz governor `performance` (vendor ceiling).
+- WebView com.google.android.webview 158.0.8127.46. Launcher: stock `com.google.android.apps.tv.launcherx`.
+- UI already rendered at 1920x1080 (wm override) on 3840x2160 panel. GPU PowerVR. Temps & /proc/swaps not readable.
+- User packages (ALL must be preserved): SmartTube, TV Bro (com.phlox.tvwebbrowser 3.1.1), SVT Play, TCL browser (com.tcl.browser 8.25 – user calls it "BrowseHere"), AdGuard (installed, inactive), Downloader, Steam Link. No packages disabled; **no changes made to the TV so far**.
+- HW decoders (Realtek `OMX.realtek.video.decoder`): AVC/HEVC/VP9/AV1 etc.; vendor lists AVC 1080p = 120 fps. SW fallback `c2.android.*` exists (no AV1).
+
+## Browser-lag investigation: state of evidence (details in docs/research)
+- Lag reproduced twice (TCL browser, TV Bro) on topcinemaa "Brave" 1080p WEB-DL (H.264 1920x800, ~5 Mbps). During lag: video presented ~2.5/s, browser UI ~1.7 fps (frame p99 1.1–1.7 s), HW decoder in use, CPU ~50% idle, RAM ~400–500 MB available, no swap churn, no lmkd kills.
+- **Rejected:** software decoding, RAM/swap exhaustion (steady state), CPU saturation, network (wired; stream only ~5 Mbps), browser-app choice (both identical – same WebView), 4K UI compositing, stream bitrate for the movie.
+- **Tested controls:** plain 1080p H.264 clips (1/4/8 Mbps) play at 60 fps with smooth UI in TV Bro. A 24 Mbps clip plays ~40% speed in WebView and is choppy in TCL native player (separate real limit for very high bitrates).
+- **Leading hypothesis (medium confidence):** the movie lag is caused by the web page/player (scripts, ads, overlays, player layering), not by TV decode capability. Not yet proven: needs 720p comparison, ad/script reduction, direct embedded-player test, and analysis of thread data in `movie-bitrate-*.csv`.
+- Standing finding: `com.google.android.katniss:interactor` (voice assistant) AudioInputProcessor uses ~30% of one core continuously. Protected package (Category A/B) – do NOT disable without explicit approval; can be reduced via TV Assistant/“Hey Google” settings by the user.
 
 ## Safety constraints (summary — see master_prompt.md §4)
-- Only ever target the verified TV serial. Always `adb -s <serial>`.
-- No root/bootloader/firmware/factory reset, no app data clearing, no uninstalling; prefer `pm disable-user` with logged rollback.
-- Record original state BEFORE any change. Log every mutation in `data/history/`.
-- Dashboard binds to localhost only; allowlisted backend ops; no secrets in git.
-- Never fabricate measurements; mark unavailable metrics as unavailable.
-
-## Device-specific discoveries (see docs/research/01-initial-audit-findings.md)
-- Connected: 192.168.1.209:5555, serial 4C04902905D086000, config in config/device.local.json (gitignored)
-- Reports model "Smart TV Pro"; 85C61B unconfirmed. Android 12, Realtek rtd6748, 4 cores, 32-bit userspace, ~1.7 GiB RAM, swap ~80% full -> leading lag hypothesis = memory pressure (unproven)
-- No temperatures exposed; media.codec dumpsys unavailable
-- TV is on wired Ethernet (eth0), Wi-Fi is down. AdGuard app installed but no VPN/proxy/private DNS active.
-- Browser lag reproduced 2026-12-04 in com.tcl.browser (see docs/research/05): HW decoder (OMX.realtek) in use, but video output fell to ~2.5 fps and UI to ~1.6 fps with CPU ~50% and RAM/swap calm. Cause not yet isolated (GPU/compositor vs UI thread vs page JS).
-(none yet)
-
-## Known issues / pending
-See TASKS.md.
+- Always `adb -s <serial>`; use `scripts/connection/common.ps1` (verifies serial+manufacturer, timeouts).
+- Record original state BEFORE any change (`scripts/backup/snapshot.ps1`); journal every mutation (`data/history/changes.jsonl`) via `Write-Change`; rollback via `scripts/recovery/restore.ps1`.
+- Disabling packages only via `scripts/optimization/Set-TvPackageState.ps1 -Approved` (protected-list enforced) and only with user approval for system packages. Never uninstall/clear data.
+- Needs explicit approval: PC installs (Python, VLC/mpv APKs from official source with hash check), firewall/router/DNS changes, package disabling, launcher change.
+- Dashboard/servers: localhost only; temp servers must self-terminate. Never fabricate measurements; label subjective observations.
 
 ## Dev commands
-- Snapshot: pwsh scripts/backup/snapshot.ps1 | Audit: scripts/diagnostics/audit.ps1 | Sampler: scripts/benchmarking/sample.ps1 -Label x -DurationSec 120 | Restore: scripts/recovery/restore.ps1 [-All|-Id]
-- Baseline snapshot taken 2026-12-04 (backups/state-*). Journal: data/history/changes.jsonl
+- Audit (read-only): `pwsh scripts/diagnostics/audit.ps1` → data/snapshots/audit-*
+- State snapshot: `pwsh scripts/backup/snapshot.ps1` → backups/state-*
+- Sampler: `pwsh -NoProfile -File scripts/benchmarking/sample.ps1 -Label x -DurationSec 180` → data/benchmarks/x-*.csv + .logcat.txt (mem/swap/CPU/freq/foreground app/gfxinfo jank/top procs+threads/RX bytes; logcat captures MediaCodec decoder creation, ROB frame rates, drop frames).
+- Restore: `pwsh scripts/recovery/restore.ps1` (list) / `-All` / `-Id <id>` (only tested with an empty journal).
+- Local test server: `node scripts/benchmarking/lan-test-server.js <bindIp> <allowedIp> <file|dir> <seconds>` + `adb reverse tcp:8099 tcp:8099` (remove with `adb reverse --remove-all`).
+- Git: local only, no remote. Commit trailer: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
+
+## Known issues / caveats
+- Sampler `top` per-process CPU is a single instantaneous snapshot (noisy; does not sum to system CPU). Load average is a constant ~25 offset (ignore).
+- gfxinfo counters are cumulative since app process start; sampler resets the foreground app's counters once.
+- Restore script not yet tested on a real change. Structured package inventory (T-005) and package analysis not done.
+- A TV Bro/Chrome-style page reload of a localhost URL needs `?r=N` cache-buster; test server strips queries.
 
 ## Recovery
-Not yet created (T-006). Planned: `scripts/recovery/` standalone PowerShell restore independent of the dashboard.
+`docs/recovery/README.md`; baseline records in `backups/state-20261204-000659` (records only – app data cannot be backed up without root).
