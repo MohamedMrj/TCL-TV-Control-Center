@@ -36,6 +36,7 @@ button.act{cursor:pointer}button.act:hover{border-color:var(--accent)}.tools{dis
   <button data-page="overview" aria-current="page">Overview</button>
   <button data-page="monitor">Monitor</button>
   <button data-page="packages">Packages</button>
+  <button data-page="privacy">DNS &amp; Privacy</button>
   <button data-page="changes">Changes</button>
   <button data-page="connection">Connection</button>
   <div style="flex:1"></div>
@@ -156,6 +157,45 @@ async function changes(){
   $('#page').replaceChildren(el('h2',{},'Change journal'),el('table',{},el('thead',{},el('tr',{},...['When','Type','Target','Change','Reason',''].map(h=>el('th',{},h)))),body));
 }
 
+async function privacy(){
+  const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
+  const s=await api('/api/privacy');
+  const cur=s.preset==='automatic'?'Automatic':(s.hostname||'?');
+  const cards=el('div',{class:'grid'},
+    card('Private DNS',s.active_private_dns?'ON':'off',s.active_private_dns?cur:'using network DNS'),
+    card('Provider',s.preset==='automatic'?'Automatic':(s.presets[s.preset]||'Custom'),s.hostname||''),
+    card('Validated servers',s.validated_addresses.length?s.validated_addresses.join(', '):na(),'resolver addresses confirmed by Android'),
+    card('Network DNS (router)',s.network_dns_servers.join(', ')||na(),'used when Private DNS is off'),
+    card('TCL diagnostics setting',s.settings.tcl_diagnostic_status??na(),'read-only here'),
+    card('Ad tracking limit',s.settings.limit_ad_tracking??na(),'read-only here'));
+  const out=el('div',{class:'card',style:'margin-top:12px;display:none'});
+  const run=(label,fn)=>el('button',{class:'act',onclick:async ev=>{const b=ev.target;b.disabled=true;const t=b.textContent;b.textContent='Working…';try{await fn()}catch(e){banner('Failed: '+e.message,'bad')}finally{b.disabled=false;b.textContent=t}}},label);
+  const test=run('Run block test',async()=>{
+    const r=await post('/api/privacy/test');out.style.display='block';
+    const row=(x)=>el('tr',{},x.domain,x.ip||'no answer',el('span',{class:x.blocked?'ok':'warn'},x.blocked?'blocked':'resolves'));
+    const ctl=(x)=>el('tr',{},x.domain,x.ip||'no answer',el('span',{class:x.blocked?'bad':'ok'},x.blocked?'FAILED':'ok'));
+    out.replaceChildren(el('h3',{style:'margin:0 0 6px'},`Ad/tracker domains blocked: ${r.ads_blocked} of ${r.ads_total}`),
+      el('table',{},el('thead',{},el('tr',{},...['Domain','Resolved to','Result'].map(h=>el('th',{},h)))),el('tbody',{},...r.ad_domains.map(row))),
+      el('h3',{style:'margin:12px 0 6px'},r.controls_ok?'Normal sites still resolve (good)':'WARNING: a normal site failed to resolve'),
+      el('table',{},el('tbody',{},...r.control_domains.map(ctl))),el('div',{class:'s',style:'margin-top:6px'},r.note));
+    banner(`Block test: ${r.ads_blocked}/${r.ads_total} ad domains blocked`,r.controls_ok?'ok':'bad')});
+  const sel=el('select',{'aria-label':'DNS provider'},...Object.entries(s.presets).map(([k,t])=>el('option',{value:k,...(k===s.preset?{selected:''}:{})},t)),el('option',{value:'custom'},'Custom hostname…'));
+  const host=el('input',{placeholder:'dns.example.com','aria-label':'Custom DNS hostname',size:'24',style:'display:none'});
+  sel.onchange=()=>{host.style.display=sel.value==='custom'?'':'none'};
+  const apply=run('Apply',async()=>{
+    if(!confirm('Change the TV\'s Private DNS?\nIt is verified right after; if the network stops validating it is rolled back automatically. Every change is journaled.'))return;
+    const r=await post('/api/privacy/dns',{preset:sel.value,hostname:host.value,confirm:true});banner(r.detail,'ok');privacy()});
+  const form=el('div',{class:'card',style:'margin-top:12px'},el('h3',{style:'margin:0 0 6px'},'DNS provider'),
+    el('div',{class:'s'},'Blocking happens by domain only: it cannot remove ads served from the same domain as the content (e.g. YouTube ads in apps). The provider sees the domains the TV looks up.'),
+    el('div',{class:'tools',style:'margin-top:8px'},sel,host,apply));
+  const ch=s.applied_changes;
+  const list=el('div',{class:'card',style:'margin-top:12px'},el('h3',{style:'margin:0 0 6px'},`Active changes on this TV (${ch.length})`),
+    el('div',{class:'s'},'Everything this project changed and not yet rolled back. Undo from the Changes page.'),
+    el('table',{},el('thead',{},el('tr',{},...['When','Type','Target','Change','Reason'].map(h=>el('th',{},h)))),
+      el('tbody',{},...ch.map(c=>el('tr',{},c.ts.slice(0,16).replace('T',' '),c.type,c.target,String(c.new),c.reason)))));
+  $('#page').replaceChildren(el('h2',{},'DNS & privacy'),cards,el('div',{class:'tools',style:'margin-top:12px'},test),out,form,list);
+}
+
 async function connection(){
   const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
   const c=await api('/api/connection');
@@ -190,7 +230,7 @@ async function render(){
   try{const s=await api('/api/status');
     if(page==='connection'){banner(s.connected?`Connected · serial ${s.serial} · ${s.manufacturer}`:'TV not connected: '+s.error,s.connected?'ok':'bad');await connection();return}
     if(!s.connected){banner('TV not connected: '+s.error,'bad');$('#page').replaceChildren(el('div',{},'Open the Connection page to connect or diagnose.'));return}banner(`Connected · serial ${s.serial} · ${s.manufacturer}`,'ok');
-    await ({overview,monitor,packages,changes})[page]();
+    await ({overview,monitor,packages,privacy,changes})[page]();
     if(page==='overview')timer=setInterval(()=>{if(!document.hidden)overview().catch(e=>banner(e.message,'bad'))},5000)
   }catch(e){banner('Error: '+e.message,'bad')}
 }

@@ -133,3 +133,30 @@ def conn_address(body: AddrBody):
 @app.post("/api/connection/pair")
 def conn_pair(body: PairBody):
     return guard(tv.pair, body.address, body.code)
+
+
+# ---------------------------------------------------------------- DNS & privacy
+from . import privacy
+
+
+class DnsBody(BaseModel):
+    preset: str
+    hostname: str = ""
+    confirm: bool = False
+
+
+@app.get("/api/privacy")
+def privacy_state():
+    return guard(privacy.state)
+
+
+@app.post("/api/privacy/test")
+def privacy_test():
+    return guard(privacy.lookup_test)
+
+
+@app.post("/api/privacy/dns")
+def privacy_dns(body: DnsBody):
+    if not body.confirm:
+        raise HTTPException(400, "confirmation required")
+    return guard(privacy.set_dns, body.preset, body.hostname)
