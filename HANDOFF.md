@@ -42,3 +42,10 @@ ADB connected and verified; read-only audit, backup/recovery scripts and a perfo
 - `master_prompt.md` – full requirements & rules. `CLAUDE.md` – architecture/evidence/safety summary. `TASKS.md` – tracker. `CHANGELOG.md` – history.
 - `scripts/connection/common.ps1` (identity-pinned adb + change journal) · `diagnostics/audit.ps1` · `backup/snapshot.ps1` · `optimization/Set-TvPackageState.ps1` · `recovery/restore.ps1` · `benchmarking/sample.ps1`, `lan-test-server.js`.
 - `docs/research/01..09` – findings; `docs/recovery/README.md` – recovery steps; `config/device.local.json` – device pin (gitignored).
+
+## Session 2 update (2026-12-04, later) — read this before the "Immediate next steps" above (they are partly done)
+- **Done:** package inventory (T-005), restore.ps1 tested on a real change, 11 packages disabled (user-approved; see docs/research/11 + `restore.ps1` for ids), Private DNS = dns.adguard-dns.com, Control Center v0.5 (desktop shortcut "TCL TV Control Center", http://127.0.0.1:8777; pages Overview, Monitor, Benchmarks, Packages, DNS & Privacy, Changes, Connection). Python 3.12 is installed (on user PATH); app venv is `.venv`.
+- **Browser lag:** user shelved it. Evidence so far: NOT memory pressure (movie-freed run), NOT ad domains (DNS blocking did not help, subjective). Remaining untested ideas: embedded player URL directly, TCL native player, 720p (site has none).
+- **Not done:** launcher change, performance tuning (master_prompt Phases 9-10), final report (T-013), YouTube/Netflix baselines (use Benchmarks page -> record).
+- Verified UI visually via headless Brave + CDP (throwaway script; not in repo). Gotcha found: `el('tr',...)` must wrap cells in td (fixed in the helper); the page is served `no-store`.
+- Gotchas: venv python.exe is a launcher (kill the process tree / port owner); port 8765 belongs to another project; the user's Brave runs with a Teams window — never kill brave.exe broadly.

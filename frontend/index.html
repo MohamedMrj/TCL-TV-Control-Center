@@ -36,6 +36,7 @@ button.act{cursor:pointer}button.act:hover{border-color:var(--accent)}.tools{dis
   <button data-page="overview" aria-current="page">Overview</button>
   <button data-page="monitor">Monitor</button>
   <button data-page="packages">Packages</button>
+  <button data-page="bench">Benchmarks</button>
   <button data-page="privacy">DNS &amp; Privacy</button>
   <button data-page="changes">Changes</button>
   <button data-page="connection">Connection</button>
@@ -49,12 +50,16 @@ button.act{cursor:pointer}button.act:hover{border-color:var(--accent)}.tools{dis
 </main>
 <script>
 const $ = (s,r=document)=>r.querySelector(s);
-const el=(t,props={},...kids)=>{const e=document.createElement(t);for(const[k,v]of Object.entries(props)){if(k==='class')e.className=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else e.setAttribute(k,v)}for(const c of kids)e.append(c instanceof Node?c:document.createTextNode(c??''));return e};
+const el=(t,props={},...kids)=>{const e=document.createElement(t);for(const[k,v]of Object.entries(props)){if(k==='class')e.className=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else e.setAttribute(k,v)}for(const c of kids){const n=c instanceof Node?c:document.createTextNode(c??'');
+  /* table rows: wrap anything that is not already a cell in a <td> (plain DOM appends are not auto-wrapped) */
+  if(t==='tr'&&!(n.nodeName==='TD'||n.nodeName==='TH')){const td=document.createElement('td');td.append(n);e.append(td)}else e.append(n)}return e};
 async function api(path,opts){const r=await fetch(path,opts);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.statusText);return j}
-let page='overview',timer=null;
+const PAGES=[...document.querySelectorAll('nav [data-page]')].map(b=>b.dataset.page);
+let page=PAGES.includes(location.hash.slice(1))?location.hash.slice(1):'overview',timer=null;
 const root=document.documentElement;root.dataset.theme=localStorage.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
 $('#theme').onclick=()=>{root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';localStorage.theme=root.dataset.theme};
-document.querySelectorAll('nav [data-page]').forEach(b=>b.onclick=()=>{page=b.dataset.page;document.querySelectorAll('nav [data-page]').forEach(x=>x.removeAttribute('aria-current'));b.setAttribute('aria-current','page');render()});
+document.querySelectorAll('nav [data-page]').forEach(b=>{if(b.dataset.page===page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+document.querySelectorAll('nav [data-page]').forEach(b=>b.onclick=()=>{page=b.dataset.page;history.replaceState(null,'','#'+page);document.querySelectorAll('nav [data-page]').forEach(x=>x.removeAttribute('aria-current'));b.setAttribute('aria-current','page');render()});
 function banner(msg,cls){const b=$('#banner');b.textContent=msg;b.className=cls||''}
 function card(k,v,s,pct){return el('div',{class:'card'},el('div',{class:'k'},k),el('div',{class:'v'},v),s?el('div',{class:'s'},s):'',pct!=null?el('div',{class:'bar'},Object.assign(el('i'),{style:`width:${Math.min(100,pct)}%`})):'')}
 const na=()=>el('span',{class:'na'},'unavailable');
@@ -114,13 +119,24 @@ async function monitor(){
   const cards=defs.map(([k,t])=>({host:el('div'),s:el('div',{class:'s'}),t}));
   const charts=el('div',{class:'charts'},...cards.map(c=>el('div',{class:'card chart'},el('h3',{},c.t),c.s,c.host)));
   const topT=el('tbody');const fg=el('div',{class:'s'});
-  page.replaceChildren(el('h2',{},'Live monitor'),tools,charts,el('h3',{},'Top processes by memory (latest sample)'),fg,
-    el('table',{},el('thead',{},el('tr',{},el('th',{},'Process'),el('th',{},'RSS (MB)'))),topT));
+  /* per-app detail */
+  const appSel=el('select',{'aria-label':'App'});const appCards=[['rss','Memory (RSS)','#d29922',' MB'],['cpu','CPU (% of one core)','#2f81f7','%']].map(([k,t])=>({k,host:el('div'),s:el('div',{class:'s'}),t}));
+  const appCharts=el('div',{class:'charts'},...appCards.map(c=>el('div',{class:'card chart'},el('h3',{},c.t),c.s,c.host)));
+  async function loadApp(){if(!appSel.value)return;const d=await api(`/api/monitor/app?name=${encodeURIComponent(appSel.value)}&window=${MON.win}`);
+    appCards.forEach(c=>{drawChart(c.host,d,c.k,c.k==='rss'?'#d29922':'#2f81f7',c.k==='rss'?' MB':'%',c.k==='cpu'?null:0,Math.max(MON.interval,5)*3+2);
+      const v=d.map(x=>x[c.k]).filter(x=>x!=null);c.s.textContent=v.length?`now ${v[v.length-1]} · avg ${(v.reduce((a,b)=>a+b,0)/v.length).toFixed(1)} · max ${Math.max(...v)}`:'unavailable'})}
+  async function loadApps(keep){const names=await api(`/api/monitor/apps?window=${MON.win}`);const cur=keep||appSel.value||(names.find(n=>n.includes('webview'))||names[0]);
+    appSel.replaceChildren(...names.map(n=>el('option',{value:n,...(n===cur?{selected:''}:{})},n)));if(names.length)await loadApp()}
+  appSel.onchange=()=>{MON.app=appSel.value;loadApp()};
+  page.replaceChildren(el('h2',{},'Live monitor'),tools,charts,el('h3',{},'Top apps by memory (latest sample; processes grouped by package)'),fg,
+    el('table',{},el('thead',{},el('tr',{},el('th',{},'App'),el('th',{},'RSS (MB)'),el('th',{},'CPU (% of one core)'))),topT),
+    el('h3',{style:'margin-top:18px'},'Per-app resource history'),el('div',{class:'tools'},el('span',{},'App '),appSel),appCharts,
+    el('div',{class:'foot'},'Per-app CPU comes from cumulative CPU time (1 s resolution): use a sampling interval of 5 s or more for smooth values. 100% = one full core; this TV has 4.'));
   const stat=(k)=>{const v=MON.buf.map(d=>d[k]).filter(x=>x!=null);return v.length?`now ${v[v.length-1]} · avg ${(v.reduce((a,b)=>a+b,0)/v.length).toFixed(1)} · max ${Math.max(...v)}`:'unavailable'};
   function paint(r){
     const now=r.now;MON.buf=MON.buf.filter(d=>d.ts>now-MON.win);
     defs.forEach(([k,,c,u,m],i)=>{drawChart(cards[i].host,MON.buf,k,c,u,m,Math.max(MON.interval,r.interval)*3+2);cards[i].s.textContent=stat(k)+u});
-    topT.replaceChildren(...r.top.map(([n,m])=>el('tr',{},n,String(m))));
+    topT.replaceChildren(...r.top.map(([n,m,c])=>el('tr',{},n,String(m),c==null?'…':String(c))));
     const l=MON.buf[MON.buf.length-1];fg.textContent=l?`Foreground: ${l.fg||'?'} · processes: ${l.procs??'?'}`:'';
     info.textContent=r.error?` Sampler error: ${r.error}`:(r.sampling?` · ${MON.buf.length} samples shown`:' · paused');
   }
@@ -129,10 +145,11 @@ async function monitor(){
     if(r.samples.length){MON.buf.push(...r.samples);MON.last=r.samples[r.samples.length-1].ts}
     paint(r);
   }
-  await poll();
-  timer=setInterval(()=>{if(!document.hidden)poll().catch(e=>banner(e.message,'bad'))},Math.max(2,MON.interval)*1000);
+  await poll();await loadApps(MON.app);
+  let n=0;
+  timer=setInterval(()=>{if(!document.hidden){poll().catch(e=>banner(e.message,'bad'));if(++n%3===0)loadApps().catch(()=>{})}},Math.max(2,MON.interval)*1000);
   // restart timer when interval changes (poll() is re-run by the selector; re-render keeps it simple)
-  page.querySelectorAll('select')[1].addEventListener('change',()=>{clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)poll().catch(e=>banner(e.message,'bad'))},MON.interval*1000)});
+  page.querySelectorAll('select')[1].addEventListener('change',()=>{clearInterval(timer);timer=setInterval(()=>{if(!document.hidden){poll().catch(e=>banner(e.message,'bad'));if(++n%3===0)loadApps().catch(()=>{})}},MON.interval*1000)});
 }
 
 async function packages(){
@@ -196,6 +213,65 @@ async function privacy(){
   $('#page').replaceChildren(el('h2',{},'DNS & privacy'),cards,el('div',{class:'tools',style:'margin-top:12px'},test),out,form,list);
 }
 
+/* ---------- Benchmarks ---------- */
+const PALETTE=['#2f81f7','#d29922','#3fb950','#db6d28','#a371f7','#f85149'];
+function drawMulti(host,series,unit,fixedMax){
+  const W=600,H=170,L=42,R=8,T=6,B=18;const svg=sv('svg',{viewBox:`0 0 ${W} ${H}`,preserveAspectRatio:'none',role:'img'});
+  const all=series.flatMap(s=>s.pts.filter(p=>p.y!=null));
+  if(!all.length){svg.append(sv('text',{x:W/2,y:H/2,'text-anchor':'middle'},document.createTextNode('unavailable')));host.replaceChildren(svg);return}
+  const tmax=Math.max(1,...series.flatMap(s=>s.pts.map(p=>p.x))),vmax=fixedMax||Math.max(1,...all.map(p=>p.y))*1.15;
+  const X=t=>L+t/tmax*(W-L-R),Y=v=>T+(1-v/vmax)*(H-T-B),mmss=t=>`${Math.floor(t/60)}:${String(Math.round(t%60)).padStart(2,'0')}`;
+  const g=sv('g',{class:'grid'});for(let i=0;i<=4;i++){const v=vmax*i/4,y=Y(v);g.append(sv('line',{x1:L,x2:W-R,y1:y,y2:y}),sv('text',{x:L-4,y:y+3,'text-anchor':'end'},document.createTextNode(v>=100?Math.round(v):v.toFixed(1))))}
+  svg.append(g,sv('text',{x:L,y:H-4},document.createTextNode('0:00')),sv('text',{x:W-R,y:H-4,'text-anchor':'end'},document.createTextNode(mmss(tmax))));
+  series.forEach(s=>{let d='',pv=false;for(const p of s.pts){if(p.y==null){pv=false;continue}d+=(pv?'L':'M')+X(p.x).toFixed(1)+','+Y(p.y).toFixed(1);pv=true}
+    svg.append(sv('path',{d,fill:'none',stroke:s.color,'stroke-width':'1.8','vector-effect':'non-scaling-stroke'}))});
+  const hov=sv('line',{y1:T,y2:H-B,stroke:'currentColor','stroke-width':'1',opacity:'0'});svg.append(hov);
+  svg.addEventListener('mousemove',ev=>{const r=svg.getBoundingClientRect(),t=((ev.clientX-r.left)/r.width*W-L)/(W-L-R)*tmax;hov.setAttribute('x1',X(t));hov.setAttribute('x2',X(t));hov.setAttribute('opacity','.4');
+    tip.style.display='block';tip.style.left=ev.clientX+12+'px';tip.style.top=ev.clientY+12+'px';
+    tip.replaceChildren(el('div',{},mmss(Math.max(0,t))),...series.map(s=>{const p=s.pts.filter(q=>q.y!=null).reduce((a,b)=>!a||Math.abs(b.x-t)<Math.abs(a.x-t)?b:a,null);return el('div',{style:`color:${s.color}`},`${s.label}: ${p?p.y+unit:'–'}`)}))});
+  svg.addEventListener('mouseleave',()=>{tip.style.display='none';hov.setAttribute('opacity','0')});
+  host.replaceChildren(svg);
+}
+let BEN={sel:new Set(),timer:null};
+async function bench(){
+  const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
+  const [scen,runs,st]=await Promise.all([api('/api/bench/scenarios'),api('/api/bench/runs'),api('/api/bench/status')]);
+  const sc=el('select',{'aria-label':'Scenario'},...scen.map(s=>el('option',{value:s},s)));
+  const label=el('input',{placeholder:'Label, e.g. movie-720p','aria-label':'Label',size:'24',maxlength:'60'});
+  const dur=el('select',{'aria-label':'Duration'},...[30,60,120,180,300,600].map(v=>el('option',{value:v,...(v===120?{selected:''}:{})},v<120?v+' s':(v/60)+' min')));
+  const itv=el('select',{'aria-label':'Interval'},...[2,5,10].map(v=>el('option',{value:v},v+' s')));
+  const notes=el('input',{placeholder:'Notes (optional)','aria-label':'Notes',size:'30',maxlength:'300'});
+  const prog=el('div',{class:'card',style:'margin-top:12px;display:none'});
+  const startBtn=el('button',{class:'act',onclick:async()=>{
+    if(!label.value.trim()){banner('Enter a label','warn');return}
+    if(!confirm(`Start recording "${label.value}" for ${dur.value} s?\nStart using the TV (e.g. play the video) right after you press OK. Nothing on the TV is changed.`))return;
+    try{await post('/api/bench/start',{label:label.value,scenario:sc.value,duration:+dur.value,interval:+itv.value,notes:notes.value,confirm:true});watch()}catch(e){banner('Failed: '+e.message,'bad')}}},'Start recording');
+  const form=el('div',{class:'card'},el('h3',{style:'margin:0 0 6px'},'Record a benchmark'),
+    el('div',{class:'s'},'You use the TV while this samples it every few seconds: CPU, RAM, swap, network, foreground app and its frame times. It changes nothing on the TV.'),
+    el('div',{class:'tools',style:'margin-top:8px'},sc,label,dur,itv,notes,startBtn));
+  async function watch(){clearInterval(BEN.timer);const tick=async()=>{const s=await api('/api/bench/status');
+      if(!s.active){prog.style.display='none';clearInterval(BEN.timer);if(s.id&&BEN.wasActive){BEN.wasActive=false;banner(s.error?'Benchmark failed: '+s.error:'Benchmark finished','ok');if(page==='bench')bench()}return}
+      BEN.wasActive=true;prog.style.display='block';const pc=Math.min(100,s.elapsed/s.duration*100);
+      prog.replaceChildren(el('div',{},`Recording "${s.label}" — ${s.elapsed}/${s.duration} s · ${s.samples} samples · foreground: ${s.fg||'?'}`),
+        el('div',{class:'bar'},Object.assign(el('i'),{style:`width:${pc}%`})),el('div',{class:'tools',style:'margin:8px 0 0'},el('button',{class:'act',onclick:()=>post('/api/bench/cancel')},'Cancel')))};
+    await tick();BEN.timer=setInterval(()=>{if(page!=='bench'){clearInterval(BEN.timer);return}tick().catch(()=>{})},2000)}
+  const num=(v,u='')=>v==null?el('span',{class:'na'},'–'):String(v)+u;
+  const body=el('tbody',{},...runs.map(r=>{const s=r.summary||{};const cb=el('input',{type:'checkbox','aria-label':'Select '+r.label,...(BEN.sel.has(r.id)?{checked:''}:{})});cb.onchange=()=>{cb.checked?BEN.sel.add(r.id):BEN.sel.delete(r.id)};
+    const del=r.source==='recorded'?el('button',{class:'act',onclick:async()=>{if(!confirm('Delete run "'+r.label+'"?'))return;await post('/api/bench/delete/'+r.id);bench()}},'Delete'):'';
+    return el('tr',{},cb,el('span',{},r.label,el('div',{class:'s'},(r.scenario?r.scenario+' · ':'')+r.source)),r.when.slice(0,16).replace('T',' '),num(s.main_app),num(s.duration_s,' s'),num(s.cpu_avg,'%'),num(s.ram_avail_min,' MB'),num(s.swap_used_max,' MB'),num(s.p99_max_ms,' ms'),del)}));
+  const cmpBox=el('div');
+  const cmpBtn=el('button',{class:'act',onclick:async()=>{const ids=[...BEN.sel].slice(0,6);if(!ids.length){banner('Select 1–6 runs first','warn');return}
+    try{const res=await api('/api/bench/compare?ids='+ids.join(','));res.forEach((x,i)=>x.color=PALETTE[i]);
+      const rows=[['Samples','samples',''],['Duration','duration_s',' s'],['Main foreground app','main_app',''],['CPU avg','cpu_avg','%'],['CPU p95','cpu_p95','%'],['RAM available (min)','ram_avail_min',' MB'],['Swap used (max)','swap_used_max',' MB'],['Network avg','net_avg_mbps',' Mbit/s'],['Jank (final)','jank_pct','%'],['Frame p50 (final)','p50_ms',' ms'],['Frame p90 (final)','p90_ms',' ms'],['Frame p99 (final)','p99_ms',' ms'],['Frame p99 (max)','p99_max_ms',' ms']];
+      const tbl=el('table',{},el('thead',{},el('tr',{},el('th',{},'Metric'),...res.map(x=>el('th',{style:`color:${x.color}`},'■ '+x.label)))),el('tbody',{},...rows.map(([n,k,u])=>el('tr',{},n,...res.map(x=>el('td',{},num(x.summary?x.summary[k]:null,u)))))));
+      const ch=[['cpu','CPU usage (whole TV)','%',100],['ram_avail','RAM available',' MB',0],['swap_used','Swap used',' MB',0],['p99','Foreground frame time p99',' ms',0]].map(([k,t,u,m])=>{const h=el('div');drawMulti(h,res.map(x=>({label:x.label,color:x.color,pts:x.series.map(p=>({x:p.t,y:p[k]}))})),u,m);return el('div',{class:'card chart'},el('h3',{},t),h)});
+      cmpBox.replaceChildren(el('h3',{style:'margin-top:18px'},'Comparison'),tbl,el('div',{class:'charts',style:'margin-top:12px'},...ch),
+        el('div',{class:'foot'},'Frame times are cumulative stats of the foreground app since the run started (lower is better; 16.7 ms = 60 fps). Imported CSV runs come from the earlier sampler script; they have no per-app columns.'))}catch(e){banner('Failed: '+e.message,'bad')}}},'Compare selected');
+  $('#page').replaceChildren(el('h2',{},'Benchmarks'),form,prog,el('h3',{style:'margin-top:18px'},`Runs (${runs.length})`),el('div',{class:'tools'},cmpBtn),
+    el('table',{},el('thead',{},el('tr',{},...['','Run','When','Main app','Length','CPU avg','RAM min','Swap max','p99 max',''].map(h=>el('th',{},h)))),body),cmpBox);
+  watch();
+}
+
 async function connection(){
   const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
   const c=await api('/api/connection');
@@ -230,7 +306,7 @@ async function render(){
   try{const s=await api('/api/status');
     if(page==='connection'){banner(s.connected?`Connected · serial ${s.serial} · ${s.manufacturer}`:'TV not connected: '+s.error,s.connected?'ok':'bad');await connection();return}
     if(!s.connected){banner('TV not connected: '+s.error,'bad');$('#page').replaceChildren(el('div',{},'Open the Connection page to connect or diagnose.'));return}banner(`Connected · serial ${s.serial} · ${s.manufacturer}`,'ok');
-    await ({overview,monitor,packages,privacy,changes})[page]();
+    await ({overview,monitor,bench,packages,privacy,changes})[page]();
     if(page==='overview')timer=setInterval(()=>{if(!document.hidden)overview().catch(e=>banner(e.message,'bad'))},5000)
   }catch(e){banner('Error: '+e.message,'bad')}
 }

@@ -32,7 +32,7 @@ def guard(fn, *a):
 
 @app.get("/")
 def index():
-    return FileResponse(FRONT)
+    return FileResponse(FRONT, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/status")
@@ -160,3 +160,63 @@ def privacy_dns(body: DnsBody):
     if not body.confirm:
         raise HTTPException(400, "confirmation required")
     return guard(privacy.set_dns, body.preset, body.hostname)
+
+
+@app.get("/api/monitor/apps")
+def monitor_apps(window: int = 3600):
+    return monitor.app_names(max(60, min(window, 7 * 86400)))
+
+
+@app.get("/api/monitor/app")
+def monitor_app(name: str, window: int = 900, since: float = 0):
+    return guard(monitor.app_series, name, max(60, min(window, 7 * 86400)), since or None)
+
+
+# ---------------------------------------------------------------- benchmarks
+from . import bench
+
+
+class BenchStart(BaseModel):
+    label: str
+    scenario: str
+    duration: int = 120
+    interval: int = 2
+    notes: str = ""
+    confirm: bool = False
+
+
+@app.get("/api/bench/scenarios")
+def bench_scenarios():
+    return bench.SCENARIOS
+
+
+@app.get("/api/bench/runs")
+def bench_runs():
+    return bench.runs()
+
+
+@app.post("/api/bench/start")
+def bench_start(body: BenchStart):
+    if not body.confirm:
+        raise HTTPException(400, "confirmation required")
+    return guard(bench.start, body.label, body.scenario, body.duration, body.interval, body.notes)
+
+
+@app.get("/api/bench/status")
+def bench_status():
+    return bench.status()
+
+
+@app.post("/api/bench/cancel")
+def bench_cancel():
+    return bench.cancel()
+
+
+@app.get("/api/bench/compare")
+def bench_compare(ids: str):
+    return guard(bench.compare, ids.split(","))
+
+
+@app.post("/api/bench/delete/{rid}")
+def bench_delete(rid: str):
+    return guard(bench.delete, rid)
