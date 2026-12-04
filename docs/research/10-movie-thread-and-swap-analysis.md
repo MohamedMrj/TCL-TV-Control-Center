@@ -25,3 +25,13 @@ Page weight (scripts/ads/overlays) -> memory growth -> swap exhaustion + kswapd 
 2. Free memory before the test (close other apps; measure `dumpsys meminfo` top consumers) and see if lag onset moves.
 3. Same test with ad-blocking (TV Bro) / direct embedded player to shrink page footprint.
 4. Only then consider disabling background packages (needs per-package analysis; user has approved disabling in principle, protected list still enforced).
+
+## Addendum – "freed memory" re-run (movie-freed-20261204-123619.csv, 36 samples, 180 s)
+Before the run Netflix and katniss were force-stopped (little freed: 431 -> 426 MB available; Netflix was likely not resident any more).
+- MemAvailable 388–463 MB, swap free 119–150 MB (never near exhaustion), swap-out only 5,391 pages, allocstall 0, kswapd in top list in 2/36 samples.
+- **Lag was still present:** foreground jank 100%, frame p99 1150–1750 ms, MediaCodec ROB log shows ~1 frame/s presented with repeated "drop frame".
+
+**Conclusion:** swap exhaustion is NOT required for the lag. The earlier swap/kswapd correlation was incidental. Memory pressure is demoted to at most a minor aggravator; the leading hypothesis is again page/player-specific behaviour (or WebView video path with this particular stream/page). Single run, so still not conclusive.
+
+## Next
+Page-variable experiments: 720p version, TV Bro with ad-blocking, embedded-player URL opened directly, TCL native player (PlayWebVideoActivity).
