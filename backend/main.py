@@ -1,4 +1,4 @@
-"""TCL TV Control Center - local API. Run: .venv\Scripts\python -m backend  (port 8777)  (binds 127.0.0.1 only)."""
+"""TCL TV Control Center - local API. Run: python -m backend (port 8777, binds 127.0.0.1 only)."""
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -76,3 +76,13 @@ def changes():
 @app.post("/api/changes/{cid}/rollback")
 def rollback(cid: str):
     return guard(tv.rollback, cid)
+
+
+from . import monitor
+
+
+@app.get("/api/monitor")
+def monitor_poll(since: float = 0, window: int = 900, interval: int = 0):
+    """Client poll. Starting/continuing sampling is tied to clients polling (see monitor.py)."""
+    monitor.touch(interval or None)
+    return monitor.query(since or None, max(60, min(window, 7 * 86400)))
